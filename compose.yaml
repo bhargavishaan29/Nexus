@@ -1,0 +1,80 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus
+      POSTGRES_DB: nexus
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - dbdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nexus", "-d", "nexus"]
+      interval: 5s
+      retries: 10
+
+  server:
+    build: .
+    image: nexus-app
+    command: uvicorn server:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_URL: postgresql://nexus:nexus@db/nexus
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  bank:
+    image: nexus-app
+    command: uvicorn bank:app --host 0.0.0.0 --port 8001
+    environment:
+      FAULT_LOG: /app/logs/faults.log
+    volumes:
+      - ./logs:/app/logs
+    ports:
+      - "8001:8001"
+
+  traffic:
+    image: nexus-app
+    command: python3 traffic.py
+    environment:
+      BANK_URL: http://bank:8001
+      SERVER_URL: http://server:8000
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      - bank
+      - server
+
+  agent:
+    image: nexus-app
+    command: python3 agent.py
+    network_mode: host
+    environment:
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      - server
+
+  detector:
+    image: nexus-app
+    command: python3 detector.py
+    environment:
+      DB_URL: postgresql://nexus:nexus@db/nexus
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  dashboard:
+    image: nexus-app
+    command: streamlit run dashboard.py --server.address 0.0.0.0 --server.headless true
+    environment:
+      DB_URL: postgresql://nexus:nexus@db/nexus
+    ports:
+      - "8501:8501"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dbdata:
