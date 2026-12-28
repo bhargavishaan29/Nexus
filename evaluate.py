@@ -1,7 +1,8 @@
+import os
 import pandas as pd
 import psycopg
 
-DB = "postgresql://nexus:nexus@localhost/nexus"
+DB = os.getenv("DB_URL", "postgresql://nexus:nexus@localhost/nexus")
 
 # 1. Load the bank measurements
 with psycopg.connect(DB) as conn:
@@ -12,7 +13,7 @@ df = pd.DataFrame(rows, columns=["time", "requests", "failures", "seconds"])
 df["time"] = pd.to_datetime(df["time"], utc=True)
 
 # 2. Load the fault on/off times
-log = pd.read_csv("faults.log", names=["time", "state"])
+log = pd.read_csv(os.getenv("FAULT_LOG", "faults.log"), names=["time", "state"])
 log["time"] = pd.to_datetime(log["time"], utc=True, format="ISO8601")
 
 # 3. Mark each row: was the fault on?

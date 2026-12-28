@@ -1,10 +1,11 @@
+import os
 from datetime import datetime
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-DB = "postgresql://nexus:nexus@localhost/nexus"
+DB = os.getenv("DB_URL", "postgresql://nexus:nexus@localhost/nexus")
 app = FastAPI()
 
 with psycopg.connect(DB) as conn:

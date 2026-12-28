@@ -1,9 +1,10 @@
+import os
 import time
 from datetime import datetime, timezone
 from statistics import mean, stdev
 import psycopg
 
-DB = "postgresql://nexus:nexus@localhost/nexus"
+DB = os.getenv("DB_URL", "postgresql://nexus:nexus@localhost/nexus")
 FLOOR = {"seconds": 0.02, "failure_rate": 0.05}
 history = []
 alerting = False

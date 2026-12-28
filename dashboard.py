@@ -1,9 +1,10 @@
+import os
 import pandas as pd
 import psycopg
 import streamlit as st
 from psycopg.rows import dict_row
 
-DB = "postgresql://nexus:nexus@localhost/nexus"
+DB = os.getenv("DB_URL", "postgresql://nexus:nexus@localhost/nexus")
 
 def load(table):
     with psycopg.connect(DB, row_factory=dict_row) as conn:

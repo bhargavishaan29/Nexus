@@ -1,6 +1,7 @@
+import os
 import psycopg
 
-DB = "postgresql://nexus:nexus@localhost/nexus"
+DB = os.getenv("DB_URL", "postgresql://nexus:nexus@localhost/nexus")
 
 def latest(conn, query):
     return conn.execute(query).fetchone()

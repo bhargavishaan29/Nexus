@@ -1,7 +1,8 @@
+import os
 import pandas as pd
 import psycopg
 
-DB = "postgresql://nexus:nexus@localhost/nexus"
+DB = os.getenv("DB_URL", "postgresql://nexus:nexus@localhost/nexus")
 
 def load(query):
     with psycopg.connect(DB) as conn:

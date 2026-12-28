@@ -1,3 +1,4 @@
+import os
 import random
 import time
 from datetime import datetime, timezone
@@ -23,6 +24,6 @@ def pay():
 def set_fault(state: str):
     global fault
     fault = state if state in SETTINGS else "off"
-    with open("faults.log", "a") as f:
+    with open(os.getenv("FAULT_LOG", "faults.log"), "a") as f:
         f.write(f"{datetime.now(timezone.utc).isoformat()},{fault}\n")
     return {"fault": fault}

@@ -1,9 +1,10 @@
+import os
 import time
 from datetime import datetime, timezone
 import psutil
 import requests
 
-URL = "http://127.0.0.1:8000/metrics"
+URL = os.getenv("SERVER_URL", "http://127.0.0.1:8000") + "/metrics"
 last = psutil.net_io_counters()
 
 while True:

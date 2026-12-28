@@ -1,3 +1,4 @@
+import os
 import time
 from datetime import datetime, timezone
 import requests
@@ -7,7 +8,7 @@ while True:
     while time.time() - start < 5:
         t = time.time()
         try:
-            requests.post("http://127.0.0.1:8001/pay", timeout=5).raise_for_status()
+            requests.post(os.getenv("BANK_URL", "http://127.0.0.1:8001") + "/pay", timeout=5).raise_for_status()
         except requests.RequestException:
             failures += 1
         times.append(time.time() - t)
@@ -21,6 +22,6 @@ while True:
     }
     print(summary)
     try:
-        requests.post("http://127.0.0.1:8000/app-metrics", json=summary, timeout=3).raise_for_status()
+        requests.post(os.getenv("SERVER_URL", "http://127.0.0.1:8000") + "/app-metrics", json=summary, timeout=3).raise_for_status()
     except requests.RequestException as e:
         print("could not send:", e)
