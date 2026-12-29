@@ -85,7 +85,26 @@ def qualitative_evidence(summaries):
                 if provider.get(name, 0) > 0
             ]
 
+            database = summary.get("database_analytics", {})
+
+            entry["database_failure_observed"] = (
+                database.get("linked_payment_failures", 0) > 0
+            )
+
+            entry["query_cancellations_observed"] = (
+                database.get("query_cancellations", 0) > 0
+            )
+
             entry["root_cause_status"] = "unknown"
+
+        elif item["tool"] == "get_database_activity":
+
+            entry["relation_lock_wait_observed"] = (
+                summary.get("relation_lock_wait_observed", False)
+            )
+
+            entry["scope"] = "Live database activity snapshot"
+
 
         result.append(entry)
 

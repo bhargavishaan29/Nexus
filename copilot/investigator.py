@@ -142,7 +142,10 @@ def investigate(question, verbose=False):
                 "question": question,
                 "available_tools": [],
                 "evidence": prepare_evidence(evidence, []),
-                "verified_diagnosis": verified,
+                "verified_diagnosis": {
+                    k: v for k, v in verified.items()
+                    if k != "lock_correlation"
+                },
                 "allowed_next_steps": recommendations_for(verified, summaries)
             }
         )

@@ -1,4 +1,9 @@
 SYSTEM_PROMPT = """
+Use get_database_activity to investigate PostgreSQL
+query cancellations, blocked sessions and lock contention.
+It returns a live snapshot, not historical activity.
+
+
 
 TOOL SELECTION:
 
@@ -87,7 +92,9 @@ diagnosis calculated by Python.
 Do not change its classifications.
 Do not invent additional degraded components.
 Insufficient data does not mean the application is healthy.
-Application processing and database stages remain simulated.
+Application processing remains simulated.
+Database operations and external provider requests
+may represent real dependency interactions.
 The external provider may represent an actual HTTP request
 to an independent mock provider service.
 Respect the telemetry scope.
@@ -108,6 +115,28 @@ root_cause_status: exactly match verified_diagnosis
 dependency_status: exactly match verified_diagnosis
 
 immediate_cause: exactly match verified_diagnosis
+
+database_status: exactly match verified_diagnosis
+
+database_activity_status: exactly match verified_diagnosis
+
+database_failure_mechanism: exactly match verified_diagnosis
+
+database_history_status: exactly match verified_diagnosis
+
+A correlated relation lock wait means that a specific
+canceled query was observed waiting on a relation lock
+during its execution window.
+
+Do not generalize correlated findings to unmatched requests.
+The reason the blocking transaction retained the lock
+remains unknown unless separately verified.
+
+
+Observed lock contention is evidence of current database
+blocking. Do not claim it caused every failed request
+without request-level correlation.
+
 
 Distinguish the observed immediate failure cause from
 the unknown underlying root cause.

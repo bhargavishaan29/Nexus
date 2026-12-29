@@ -64,7 +64,7 @@ def get_application_logs():
             duration = float(row["duration_ms"])
             timestamp = datetime.fromisoformat(row["time"])
 
-            if status not in (200, 500, 502):
+            if status not in (200, 500, 502, 503):
                 continue
 
             if not math.isfinite(duration) or duration < 0:
@@ -95,10 +95,13 @@ def get_application_logs():
             logs.append({
                 "stage_timings_ms": stages,
                 "telemetry_kind": (
-                    "mixed_real_http_and_simulated_stages"
-                    if row.get("telemetry_kind")
-                    == "mixed_real_http_and_simulated_stages"
-                    else "simulated_stage_timings"
+                    row.get("telemetry_kind")
+                    if row.get("telemetry_kind") in (
+                        "simulated_stage_timings",
+                        "mixed_real_http_and_simulated_stages",
+                        "real_database_and_http_stages"
+                    )
+                    else "unknown"
                 ),
                 "provider_status_code": (
                     row.get("provider_status_code")
@@ -107,6 +110,65 @@ def get_application_logs():
                     ) and 100 <= row["provider_status_code"] <= 599
                     else None
                 ),
+                "database_backend_pid": (
+                    row.get("database_backend_pid")
+                    if isinstance(
+                        row.get("database_backend_pid"), int
+                    )
+                    and row["database_backend_pid"] > 0
+                    else None
+                ),
+
+                "database_query_started_at": (
+                    row.get("database_query_started_at")
+                    if isinstance(
+                        row.get("database_query_started_at"), str
+                    )
+                    else None
+                ),
+
+                "database_query_finished_at": (
+                    row.get("database_query_finished_at")
+                    if isinstance(
+                        row.get("database_query_finished_at"), str
+                    )
+                    else None
+                ),
+
+                "database_connection_ms": (
+                    row.get("database_connection_ms")
+                    if isinstance(
+                        row.get("database_connection_ms"),
+                        (int, float)
+                    )
+                    and math.isfinite(row["database_connection_ms"])
+                    and row["database_connection_ms"] >= 0
+                    else None
+                ),
+
+                "database_query_ms": (
+                    row.get("database_query_ms")
+                    if isinstance(
+                        row.get("database_query_ms"),
+                        (int, float)
+                    )
+                    and math.isfinite(row["database_query_ms"])
+                    and row["database_query_ms"] >= 0
+                    else None
+                ),
+
+                "database_error": (
+                    row.get("database_error")
+                    if row.get("database_error") in (
+                        "query_canceled",
+                        "connection_error",
+                        "query_error",
+                        "settings_unavailable",
+                        "configuration_error"
+                    )
+                    else None
+                ),
+
                 "provider_error": (
                     row.get("provider_error")
                     if row.get("provider_error") in (
@@ -130,3 +192,78 @@ def get_application_logs():
 
 
 TOOLS["get_application_logs"] = get_application_logs
+def get_database_activity():
+
+    from datetime import datetime
+
+    payment_url = os.getenv(
+        "NEXUS_PAYMENT_URL",
+        "http://localhost:8001"
+    )
+
+    with urlopen(
+        payment_url + "/diagnostics/database/history",
+        timeout=5
+    ) as response:
+
+        raw = response.read(262145)
+
+    if len(raw) > 262144:
+        raise ValueError("Database history too large")
+
+    records = json.loads(raw)
+
+    history = []
+
+    for row in records[-180:]:
+
+        timestamp = datetime.fromisoformat(
+            row["observed_at"]
+        )
+
+        if timestamp.tzinfo is None:
+            continue
+
+        if row.get("status") != "ok":
+
+            history.append({
+                "observed_at": timestamp.isoformat(),
+                "status": "unavailable"
+            })
+
+            continue
+
+        waits = []
+
+        for wait in row.get("relation_lock_waits", [])[:30]:
+
+            pid = wait.get("blocked_pid")
+
+            if not isinstance(pid, int) or pid <= 0:
+                continue
+
+            blockers = [
+                b for b in wait.get("blocking_pids", [])[:30]
+                if isinstance(b, int) and b > 0
+            ]
+
+            if blockers:
+
+                waits.append({
+                    "blocked_pid": pid,
+                    "blocking_pids": blockers
+                })
+
+        history.append({
+            "observed_at": timestamp.isoformat(),
+            "status": "ok",
+            "active_sessions_sampled":
+                row["active_sessions_sampled"],
+            "blocked_sessions": row["blocked_sessions"],
+            "relation_lock_waits": waits
+        })
+
+    return history
+
+
+TOOLS["get_database_activity"] = get_database_activity

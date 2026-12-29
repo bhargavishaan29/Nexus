@@ -19,6 +19,28 @@ def recommendations_for(diagnosis, evidence):
             "or connection errors using provider-side telemetry."
         )
 
+    if diagnosis.get("database_failure_mechanism") == "relation_lock_wait_correlated":
+
+        actions["inspect_correlated_blocker"] = (
+            "Inspect the identified blocking transaction, "
+            "its duration and lock ownership using read-only "
+            "database diagnostics."
+        )
+
+    elif diagnosis.get("database_activity_status") == "relation_lock_wait_observed":
+
+        actions["inspect_database_blocker"] = (
+            "Investigate the observed blocking transaction "
+            "and its lock duration using read-only diagnostics."
+        )
+
+    elif diagnosis.get("database_status") == "database_failure_observed":
+
+        actions["inspect_database_errors"] = (
+            "Investigate database connection errors, query "
+            "cancellations and statement execution."
+        )
+
     if application == "insufficient_data":
 
         if "get_application_metrics" not in available:

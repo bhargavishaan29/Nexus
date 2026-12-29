@@ -76,6 +76,27 @@ def print_final_report(evidence, decision):
 
             print("\nComponent investigation:")
 
+            database = summary.get("database_analytics", {})
+
+            if database:
+
+                print("\nPostgreSQL database:")
+
+                print("Average connection:",
+                      database["average_connection_ms"], "ms")
+
+                print("Average query:",
+                      database["average_query_ms"], "ms")
+
+                print("Query cancellations:",
+                      database["query_cancellations"])
+
+                print("Connection errors:",
+                      database["connection_errors"])
+
+                print("Linked payment failures:",
+                      database["linked_payment_failures"])
+
             provider = summary.get("provider_analytics", {})
 
             if provider:
@@ -135,6 +156,19 @@ def print_final_report(evidence, decision):
                     "| ratio:", data["ratio"], "x"
                 )
 
+        elif item.tool == "get_database_activity":
+
+            print("\nDatabase blocking activity:")
+
+            print("Blocked sessions:",
+                  summary.get("blocked_sessions_observed"))
+
+            print("Relation lock observed:",
+                  summary.get("relation_lock_wait_observed"))
+
+            print("Blocking processes:",
+                  summary.get("blocking_pids"))
+
     verified = derive_diagnosis([
         summarize_evidence(item)
         for item in evidence
@@ -149,6 +183,35 @@ def print_final_report(evidence, decision):
 
     print("Dependency:", verified["dependency_status"])
     print("Immediate cause:", verified["immediate_cause"])
+
+    print("Database:", verified["database_status"])
+    print("Database activity:", verified["database_activity_status"])
+
+    print("Database history:",
+          verified["database_history_status"])
+
+    print("Database failure mechanism:",
+          verified["database_failure_mechanism"])
+
+    correlation = verified["lock_correlation"]
+
+    print("Canceled queries examined:",
+          correlation["canceled_queries_examined"])
+
+    print("Lock-correlated failures:",
+          correlation["lock_correlated_failures"])
+
+    if correlation["matches"]:
+
+        blockers = sorted({
+            pid
+            for match in correlation["matches"]
+            for pid in match["blocking_pids"]
+        })
+
+        print("Correlated blocking processes:", blockers)
+
+
 
 
     if verified["limitations"]:

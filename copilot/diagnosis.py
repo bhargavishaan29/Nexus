@@ -1,3 +1,4 @@
+from .correlation import correlate_database_locks
 STAGES = {
     "application_processing",
     "database",
@@ -14,9 +15,17 @@ def derive_diagnosis(evidence):
         "root_cause_status": "unknown",
         "dependency_status": "insufficient_data",
         "immediate_cause": "unknown",
+        "database_status": "insufficient_data",
+        "database_activity_status": "insufficient_data",
+        "database_failure_mechanism": "unknown",
+        "database_history_status": "insufficient_data",
+        "database_query_cancellations_observed": False,
         "evidence_ids": [],
         "limitations": []
     }
+
+    log_summary = {}
+    activity_summary = {}
 
     for item in evidence:
 
@@ -51,6 +60,9 @@ def derive_diagnosis(evidence):
 
         elif item["tool"] == "get_application_logs":
 
+            log_summary = summary
+
+
             provider = summary.get("provider_analytics", {})
 
             if provider.get("linked_payment_failures", 0) > 0:
@@ -69,6 +81,44 @@ def derive_diagnosis(evidence):
                     "no_linked_provider_failure_observed"
                 )
 
+
+            database = summary.get("database_analytics", {})
+
+            diagnosis["database_query_cancellations_observed"] = (
+                database.get("query_cancellations", 0) > 0
+            )
+
+            if database.get("linked_payment_failures", 0) > 0:
+
+                diagnosis["database_status"] = (
+                    "database_failure_observed"
+                )
+
+                if diagnosis["dependency_status"] == "provider_failure_observed":
+
+                    diagnosis["dependency_status"] = (
+                        "multiple_dependency_failures_observed"
+                    )
+
+                    diagnosis["immediate_cause"] = (
+                        "multiple_dependency_failures"
+                    )
+
+                else:
+
+                    diagnosis["dependency_status"] = (
+                        "database_failure_observed"
+                    )
+
+                    diagnosis["immediate_cause"] = (
+                        "database_operation_failed"
+                    )
+
+            elif database.get("observed_requests", 0) > 0:
+
+                diagnosis["database_status"] = (
+                    "no_linked_database_failure_observed"
+                )
 
             comparison = summary.get(
                 "component_baseline_comparison", {}
@@ -111,6 +161,39 @@ def derive_diagnosis(evidence):
                 else "no_demo_threshold_violation"
             )
 
+        elif item["tool"] == "get_database_activity":
+
+            activity_summary = summary
+
+            if summary.get("latest_snapshot_status") == "ok":
+
+                diagnosis["database_activity_status"] = (
+                    "relation_lock_wait_observed"
+                    if summary.get("relation_lock_wait_observed")
+                    else "no_relation_lock_wait_observed"
+                )
+
+            if summary.get("valid_snapshots", 0) > 0:
+
+                diagnosis["database_history_status"] = (
+                    "historical_relation_lock_wait_observed"
+                    if summary.get("historical_relation_lock_wait_observed")
+                    else "no_historical_relation_lock_wait_observed"
+                )
+
+    correlation = correlate_database_locks(
+        log_summary,
+        activity_summary
+    )
+
+    diagnosis["lock_correlation"] = correlation
+
+    if correlation["lock_contention_linked"]:
+
+        diagnosis["database_failure_mechanism"] = (
+            "relation_lock_wait_correlated"
+        )
+
     return diagnosis
 def validate_model_diagnosis(decision, verified):
 
@@ -125,7 +208,11 @@ def validate_model_diagnosis(decision, verified):
         "component_status",
         "root_cause_status",
         "dependency_status",
-        "immediate_cause"
+        "immediate_cause",
+        "database_status",
+        "database_activity_status",
+        "database_failure_mechanism",
+        "database_history_status"
     ]
 
     for field in fields:

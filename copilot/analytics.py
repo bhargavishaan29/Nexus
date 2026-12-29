@@ -72,6 +72,9 @@ def summarize_evidence(evidence):
             compare_component_baseline(summary)
         )
 
+    elif evidence.tool == "get_database_activity":
+        summary = summarize_database_activity(evidence.data)
+
     else:
         summary = {"message": "Unknown telemetry type"}
     result["summary"] = summary
@@ -120,34 +123,51 @@ def summarize_application_logs(rows):
     ]
 
     stage_rows = [
-        row["stage_timings_ms"]
+        row.get("stage_timings_ms", {})
         for row in rows
-        if all(
-            name in row.get("stage_timings_ms", {})
-            for name in stage_names
-        )
     ]
 
-    if stage_rows:
+    complete_rows = [
+        row for row in stage_rows
+        if all(name in row for name in stage_names)
+    ]
 
-        averages = {
-            name: round(
-                sum(row[name] for row in stage_rows)
-                / len(stage_rows), 2
+    averages = {}
+    sample_counts = {}
+
+    for name in stage_names:
+
+        measurements = [
+            row[name]
+            for row in stage_rows
+            if name in row
+        ]
+
+        sample_counts[name] = len(measurements)
+
+        if measurements:
+
+            averages[name] = round(
+                sum(measurements) / len(measurements),
+                2
             )
-            for name in stage_names
-        }
+
+    summary["stage_timing_samples"] = len(complete_rows)
+    summary["stage_sample_counts"] = sample_counts
+
+    if averages:
+
+        summary["average_stage_duration_ms"] = averages
+
+    if complete_rows and len(complete_rows) == len(rows):
 
         dominant = max(averages, key=averages.get)
-
         total_stage_time = sum(averages.values())
 
-        summary["stage_timing_samples"] = len(stage_rows)
-        summary["average_stage_duration_ms"] = averages
         summary["dominant_stage"] = dominant
-        summary["telemetry_kind"] = kind
 
         if total_stage_time > 0:
+
             summary["dominant_stage_share_percent"] = round(
                 averages[dominant] / total_stage_time * 100,
                 2
@@ -155,42 +175,50 @@ def summarize_application_logs(rows):
 
     summary["telemetry_kind"] = kind
 
-    if kind == "mixed_real_http_and_simulated_stages":
+    if kind in (
+        "mixed_real_http_and_simulated_stages",
+        "real_database_and_http_stages"
+    ):
+
+        provider_rows = [
+            row for row in rows
+            if row.get("provider_status_code") is not None
+            or row.get("provider_error")
+        ]
 
         provider_errors = [
-            row for row in rows
+            row for row in provider_rows
             if row.get("provider_error")
         ]
 
         summary["provider_analytics"] = {
-            "observed_requests": len(rows),
+            "observed_requests": len(provider_rows),
 
             "successful_responses": sum(
                 row.get("provider_status_code") == 200
-                for row in rows
+                for row in provider_rows
             ),
 
             "total_errors": len(provider_errors),
 
             "linked_payment_failures": sum(
                 row["status_code"] == 502
-                and bool(row.get("provider_error"))
-                for row in rows
+                for row in provider_errors
             ),
 
             "http_errors": sum(
                 row.get("provider_error") == "http_error"
-                for row in rows
+                for row in provider_rows
             ),
 
             "timeouts": sum(
                 row.get("provider_error") == "timeout"
-                for row in rows
+                for row in provider_rows
             ),
 
             "connection_errors": sum(
                 row.get("provider_error") == "connection_error"
-                for row in rows
+                for row in provider_rows
             ),
 
             "average_http_duration_ms": summary.get(
@@ -198,4 +226,138 @@ def summarize_application_logs(rows):
             ).get("external_provider")
         }
 
+    if kind == "real_database_and_http_stages":
+
+        connections = [
+            row["database_connection_ms"]
+            for row in rows
+            if row.get("database_connection_ms") is not None
+        ]
+
+        queries = [
+            row["database_query_ms"]
+            for row in rows
+            if row.get("database_query_ms") is not None
+        ]
+
+        database_errors = [
+            row for row in rows
+            if row.get("database_error")
+        ]
+
+        summary["database_analytics"] = {
+            "observed_requests": len(rows),
+
+            "connection_samples": len(connections),
+            "query_samples": len(queries),
+
+            "average_connection_ms": (
+                round(sum(connections) / len(connections), 2)
+                if connections else None
+            ),
+
+            "average_query_ms": (
+                round(sum(queries) / len(queries), 2)
+                if queries else None
+            ),
+
+            "total_errors": len(database_errors),
+
+            "linked_payment_failures": sum(
+                row["status_code"] == 503
+                for row in database_errors
+            ),
+
+            "canceled_queries": [
+                {
+                    "backend_pid": row["database_backend_pid"],
+                    "started_at": row["database_query_started_at"],
+                    "finished_at": row["database_query_finished_at"]
+                }
+                for row in rows
+                if row.get("database_error") == "query_canceled"
+                and row["status_code"] == 503
+                and row.get("database_backend_pid")
+                and row.get("database_query_started_at")
+                and row.get("database_query_finished_at")
+            ],
+
+            "query_cancellations": sum(
+                row.get("database_error") == "query_canceled"
+                for row in rows
+            ),
+
+            "connection_errors": sum(
+                row.get("database_error") == "connection_error"
+                for row in rows
+            ),
+
+            "query_errors": sum(
+                row.get("database_error") == "query_error"
+                for row in rows
+            ),
+
+            "configuration_errors": sum(
+                row.get("database_error") == "configuration_error"
+                for row in rows
+            )
+        }
+
     return summary
+def summarize_database_activity(rows):
+
+    if not rows:
+        return {"message": "No database history available"}
+
+    valid = [
+        row for row in rows
+        if row["status"] == "ok"
+    ]
+
+    observations = []
+
+    for row in valid:
+
+        for wait in row["relation_lock_waits"]:
+
+            observations.append({
+                "observed_at": row["observed_at"],
+                "blocked_pid": wait["blocked_pid"],
+                "blocking_pids": wait["blocking_pids"]
+            })
+
+    latest = rows[-1]
+
+    latest_available = latest["status"] == "ok"
+
+    return {
+        "snapshots": len(rows),
+        "valid_snapshots": len(valid),
+
+        "latest_snapshot_status": latest["status"],
+
+        "blocked_sessions_observed": sum(
+            row["blocked_sessions"]
+            for row in valid
+        ),
+
+        "relation_lock_wait_observed": (
+            bool(latest.get("relation_lock_waits"))
+            if latest_available else None
+        ),
+
+        "historical_relation_lock_wait_observed":
+            bool(observations),
+
+        "blocking_pids": sorted({
+            pid
+            for observation in observations
+            for pid in observation["blocking_pids"]
+        }),
+
+        "lock_observations": observations,
+
+        "observed_at": latest["observed_at"],
+
+        "scope": "Bounded database activity history"
+    }
