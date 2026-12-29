@@ -1,3 +1,4 @@
+from .reporting import print_final_report
 from .analytics import summarize_evidence
 from dataclasses import asdict
 
@@ -7,7 +8,7 @@ from .prompts import SYSTEM_PROMPT, FINAL_PROMPT
 from .schemas import Evidence
 
 
-def investigate(question):
+def investigate(question, verbose=False):
 
     model = ChatModel()
 
@@ -66,10 +67,7 @@ def investigate(question):
                 print("Insufficient supporting evidence.")
                 return evidence
 
-            print("\nFINAL FINDINGS:")
-            print(decision.get("conclusion"))
-            print("Evidence:", ids)
-            print("Next steps:", decision.get("next_steps"))
+            print_final_report(evidence, decision)
 
             return evidence
 
@@ -79,7 +77,8 @@ def investigate(question):
 
         tool_name = decision.get("next_tool")
 
-        print("Hypothesis:", decision.get("hypothesis"))
+        if verbose:
+            print("Hypothesis:", decision.get("hypothesis"))
         print("Selected tool:", tool_name)
 
         if (
@@ -114,7 +113,9 @@ def investigate(question):
 
         print("Evidence collected:", item.id)
         print("Status:", status)
-        print("Telemetry:", result)
-        print("Summary:", summarize_evidence(item))
+        if verbose:
+            print("Telemetry:", result)
+        if verbose:
+            print("Summary:", summarize_evidence(item))
     print("Investigation limit reached.")
     return evidence

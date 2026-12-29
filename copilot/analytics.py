@@ -1,3 +1,4 @@
+from .baseline import compare_component_baseline
 from .baseline import compare_with_baseline
 def summarize_application_metrics(rows):
 
@@ -65,9 +66,80 @@ def summarize_evidence(evidence):
     elif evidence.tool == "get_system_metrics":
         summary = summarize_system_metrics(evidence.data)
 
+    elif evidence.tool == "get_application_logs":
+        summary = summarize_application_logs(evidence.data)
+        summary["component_baseline_comparison"] = (
+            compare_component_baseline(summary)
+        )
+
     else:
         summary = {"message": "Unknown telemetry type"}
-
     result["summary"] = summary
 
     return result
+def summarize_application_logs(rows):
+
+    if not rows:
+        return {"message": "No logs available"}
+
+    durations = [
+        row["duration_ms"] for row in rows
+    ]
+
+    failures = [
+        row for row in rows
+        if row["status_code"] == 500
+    ]
+
+    summary = {
+        "operation": "payment_processing",
+        "total_log_entries": len(rows),
+        "successful_requests": len(rows) - len(failures),
+        "failed_requests": len(failures),
+        "average_duration_ms": round(
+            sum(durations) / len(durations), 2
+        ),
+        "maximum_duration_ms": round(max(durations), 2)
+    }
+
+    stage_names = [
+        "application_processing",
+        "database",
+        "external_provider"
+    ]
+
+    stage_rows = [
+        row["stage_timings_ms"]
+        for row in rows
+        if all(
+            name in row.get("stage_timings_ms", {})
+            for name in stage_names
+        )
+    ]
+
+    if stage_rows:
+
+        averages = {
+            name: round(
+                sum(row[name] for row in stage_rows)
+                / len(stage_rows), 2
+            )
+            for name in stage_names
+        }
+
+        dominant = max(averages, key=averages.get)
+
+        total_stage_time = sum(averages.values())
+
+        summary["stage_timing_samples"] = len(stage_rows)
+        summary["average_stage_duration_ms"] = averages
+        summary["dominant_stage"] = dominant
+        summary["telemetry_kind"] = "simulated_stage_timings"
+
+        if total_stage_time > 0:
+            summary["dominant_stage_share_percent"] = round(
+                averages[dominant] / total_stage_time * 100,
+                2
+            )
+
+    return summary
