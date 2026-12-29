@@ -30,10 +30,18 @@ services:
     command: uvicorn bank:app --host 0.0.0.0 --port 8001
     environment:
       FAULT_LOG: /app/logs/faults.log
+      PROVIDER_URL: http://provider:8002
+      PAYMENT_DB_HOST: db
+      PAYMENT_DB_NAME: nexus_payment
+      PAYMENT_DB_USER: nexus_payment_reader
+      PAYMENT_DB_PASSWORD_FILE: /run/secrets/payment_db_password
+
+    secrets:
+      - payment_db_password
     volumes:
       - ./logs:/app/logs
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
 
   traffic:
     image: nexus-app
@@ -75,6 +83,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  provider:
+    image: nexus-app
+    command: uvicorn provider:app --host 0.0.0.0 --port 8002
+
+
+secrets:
+  payment_db_password:
+    file: ./secrets/payment_db_password
 
 volumes:
   dbdata:

@@ -1,55 +1,227 @@
-# Python SFT dataset pipeline (for Qwen2.5-3B-Instruct)
+# NEXUS — AI-Powered Site Reliability Engineering Copilot
 
-generate.py -> verify.py -> finalize.py
-(OpenAI teacher)  (executes all code)  (dedup + decontaminate + split)
+NEXUS is a local, evidence-driven SRE copilot that monitors applications and Kubernetes workloads, investigates incidents using natural-language questions, and produces verified diagnoses with safe recommendations.
 
-## 0. Setup
-    pip install -r requirements.txt
-    export OPENAI_API_KEY=sk-...
+## Features
 
-## 1. Look before you spend
-    python generate.py --dry-run --num-examples 40000
+- Application and infrastructure monitoring
+- Natural-language incident investigation
+- Autonomous diagnostic tool selection
+- Deterministic baseline comparison
+- Real PostgreSQL and HTTP dependency diagnostics
+- Database lock and failed-query correlation
+- Kubernetes pod, deployment, event, log and resource monitoring
+- Read-only Kubernetes RBAC
+- Structured AI output validation
+- Safe fallback for invalid or repeated tool selections
+- Interactive monitoring and investigation dashboard
+- Exportable JSON investigation reports
 
-Shows the topic/task/difficulty mix (271 topics x 12 task types x 3 levels, plus persona/domain/angle/style
-randomization) and one full teacher prompt.
+## Architecture
 
-## 2. Pilot (about 200 examples, a few dollars at most)
-    python generate.py --num-examples 200 --out raw_pilot.jsonl
-    python verify.py --inp raw_pilot.jsonl --out ver_pilot.jsonl --rejected rej_pilot.jsonl
+```mermaid
+flowchart TD
+    User[User] --> UI[Streamlit Dashboard]
+    UI --> Router[Investigation Router]
+    Router --> App[Application Investigator]
+    Router --> K8s[Kubernetes Investigator]
+    App --> Telemetry[Metrics and Logs]
+    App --> DB[PostgreSQL Diagnostics]
+    App --> HTTP[HTTP Dependency Diagnostics]
+    K8s --> Cluster[Read-only Kubernetes API]
+    App --> Analytics[Deterministic Analytics]
+    K8s --> Analytics
+    Analytics --> Diagnosis[Verified Diagnosis]
+    Model[Local Ollama LLM] <--> App
+    Model <--> K8s
+    Diagnosis --> Report[Safe Recommendations and Report]
+```
 
-READ 30 of the kept examples by hand, and skim rej_pilot.jsonl. Check:
-- pass rate (expect roughly 55-75%; below 40% means tune prompts or use a stronger model)
-- answers are correct, concise, and not repetitive in style
-- variety of problems (not all "inventory" or "library system")
+## Technology stack
 
-## 3. Full generation
-You want ~50k AFTER verification and dedup. With a ~65% pass rate and ~8% dedup loss, generate ~85k raw:
-    python generate.py --num-examples 85000 --out raw.jsonl --concurrency 16
-It is resumable: if it crashes or you hit rate limits, rerun the same command.
+| Component | Technology |
+|---|---|
+| Investigation engine | Python |
+| Local language model | Qwen2.5 1.5B through Ollama |
+| Application APIs | FastAPI |
+| Database | PostgreSQL 18 |
+| Container infrastructure | Docker Compose |
+| Kubernetes | k3d / K3s |
+| Dashboard | Streamlit |
+| Development environment | Ubuntu Multipass on macOS ARM64 |
 
-Model choice: --model gpt-4.1 is a good quality/price default. Newer/stronger models are better if you can afford them;
-check current names and prices on OpenAI's pricing page. Cheaper trick: --model gpt-4.1-mini --model-hard gpt-4.1
-(uses the strong model only for 'advanced' jobs). If a reasoning model rejects temperature, add --temperature -1.
+## Investigation workflow
 
-Rough cost: ~21k calls x ~4k output tokens = ~85M output tokens. Multiply by the model's output price.
-The Batch API is half price if you can wait up to 24h (ask me and I'll add a batch mode).
+1. Accept a natural-language incident description.
+2. Route the request to the appropriate investigation domain.
+3. Select approved diagnostic tools.
+4. Collect live telemetry and assign evidence identifiers.
+5. Apply policy-required follow-up diagnostics.
+6. Compute deterministic summaries and classifications.
+7. Validate AI-generated diagnosis or recommendation selections.
+8. Return verified findings and safe recommendations.
 
-## 4. Verify (IMPORTANT: this runs LLM-written code)
-Run it in a container with no network:
-    docker run --rm --network none -v "$PWD":/w -w /w python:3.12-slim bash -c \
-      "pip install -q numpy pandas && python verify.py --inp raw.jsonl --out verified.jsonl --rejected rejected.jsonl"
-(The numpy/pip install needs network; build an image with them once, then use --network none.)
+Unverified underlying root causes remain classified as unknown.
 
-## 5. Finalize
-    python finalize.py --inp verified.jsonl --outdir final --eval-size 500 --decontaminate
-Output: final/train_clean.jsonl (messages only) for your trainer, final/eval_clean.jsonl for your hold-out.
+## Application diagnostics
 
-## What "verified" means here
-- solution_code + hidden tests run cleanly, and solution_code appears verbatim in the answer
-- debug_fix: buggy code really fails the tests; refactor/optimize: original passes, so behavior is preserved
-- predict_output: the claimed output equals the real output, stable across hash seeds
-- every other python block in the answer parses
-Not verified: prose accuracy, Java/SQL snippets in cross_language answers. Spot-check those.
+NEXUS monitors payment request latency, failures, system resources, application logs and individual dependency stages.
 
-## Next
-Benchmark base Qwen2.5-3B-Instruct on HumanEval/MBPP BEFORE training, so you can measure the gain.
+The demonstration payment application integrates:
+
+- An actual PostgreSQL connection and read-only settings query.
+- An actual HTTP request to a mock payment provider.
+- Artificial application-processing delays for controlled experiments.
+
+Database lock correlation matches failed query backend PIDs and query time windows against historical lock observations.
+
+## Kubernetes diagnostics
+
+NEXUS uses a namespace-scoped observer service account to collect:
+
+- Pod readiness and container states
+- Container restart and termination evidence
+- Deployment replica availability
+- Kubernetes events
+- Bounded container log summaries
+- Actual CPU and memory measurements
+
+The Kubernetes observer cannot delete workloads, execute container commands, retrieve secrets or inspect workloads outside its assigned namespace.
+
+## Running the configured development environment
+
+Start the local Ollama service on the Mac and ensure the model is available:
+
+```bash
+ollama pull qwen2.5:1.5b
+OLLAMA_HOST=192.168.252.1:11434 ollama serve
+```
+
+The host IP shown is specific to the development environment.
+
+Open the Ubuntu VM:
+
+```bash
+multipass shell nexus
+cd ~/nexus
+docker compose start
+```
+
+Start the existing Kubernetes cluster if it is stopped:
+
+```bash
+k3d cluster start nexus
+```
+
+Refresh the observer credentials when needed:
+
+```bash
+python3 k8s/create_observer_config.py
+```
+
+Launch the dashboard:
+
+```bash
+./scripts/start_dashboard.sh
+```
+
+Open the URL printed in the terminal.
+
+The original monitoring dashboard uses port 8501.
+The interactive NEXUS Copilot dashboard uses port 8502.
+
+## Configuration and provisioning
+
+A new installation requires Docker Compose, Python, Ollama, Streamlit, k3d and a compatible kubectl binary.
+
+The payment application requires a separate PostgreSQL database named nexus_payment, a login role named nexus_payment_reader, and a payment_settings table with id, enabled and currency fields.
+
+The payment role requires permission to connect and read the settings table. Its password must be supplied using secrets/payment_db_password, which is excluded from Git.
+
+After configuring the database and starting the application, collect healthy baselines:
+
+```bash
+python3 - <<'PY'
+from copilot.baseline import (
+    capture_baseline,
+    capture_component_baseline,
+)
+
+capture_baseline()
+capture_component_baseline()
+PY
+```
+
+Kubernetes manifests are available in k8s/. The cluster requires the nexus namespace, the imported nexus-app:latest image and the observer RBAC configuration.
+
+Administrator and observer kubeconfig files are stored outside the repository under ~/.kube/.
+
+Fresh environment provisioning is currently a manual process. The startup commands above assume the development environment has already been configured.
+
+## Example investigations
+
+Application:
+
+```python
+from copilot.investigator import investigate
+
+investigate("Why are payments failing?")
+```
+
+Kubernetes:
+
+```python
+from copilot.investigator import investigate
+
+investigate("Why is my Kubernetes pod crashing?")
+```
+
+The same questions can be submitted through the web dashboard.
+
+## Evaluation
+
+Run the consolidated deterministic evaluation suite:
+
+```bash
+python3 -m copilot.evaluate_final
+```
+
+| Test category | Passed |
+|---|---:|
+| Application diagnostics | 5/5 |
+| Database lock correlation | 4/4 |
+| Kubernetes diagnostics | 9/9 |
+| Investigation routing | 5/5 |
+| Tool-selection safety | 2/2 |
+| Total | 25/25 |
+
+The 25-case suite achieved a 100% deterministic test pass rate.
+
+Additional controlled live demonstrations verified:
+
+- Real provider HTTP failures linked to payment failures.
+- PostgreSQL query cancellations caused by observed lock contention.
+- Correlation of seven out of seven canceled queries with a blocking process in one controlled test.
+- Kubernetes missing-local-image failure diagnosis.
+- Autonomous Kubernetes container crash diagnosis.
+- Both investigation domains operating through the web dashboard.
+
+These results do not establish general LLM accuracy or production reliability.
+
+## Security and limitations
+
+- The LLM selects from an approved diagnostic tool registry.
+- No arbitrary shell execution is exposed to the model.
+- Kubernetes observer access is read-only and namespace-scoped.
+- Recommendations require human verification.
+- Secrets and kubeconfig credentials are not committed.
+- The dashboard is intended for local development and is not authenticated.
+- Kubernetes snapshots and sampled logs may miss short-lived events.
+- Database activity history is bounded and retained in memory.
+- Baseline thresholds are demonstration thresholds, not production SLOs.
+- Application and Kubernetes investigations are separate domains.
+- Automatic cross-domain incident correlation is not implemented.
+- Fresh environment provisioning is not fully automated.
+- The system does not fine-tune or train its language model.
+
+NEXUS is an educational and portfolio SRE copilot prototype, not a certified production incident-response system.
