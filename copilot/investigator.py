@@ -86,8 +86,33 @@ def investigate(question, verbose=False):
             not isinstance(tool_name, str)
             or tool_name not in available_tools
         ):
-            print("Invalid or repeated tool.")
-            break
+            print("Invalid tool selection. Applying safe fallback.")
+
+            if not available_tools:
+                break
+
+            priority = [
+                "get_application_metrics",
+                "get_application_logs",
+                "get_system_metrics",
+                "get_database_activity",
+            ]
+
+            tool_name = next(
+                (t for t in priority if t in available_tools),
+                None,
+            )
+
+            if tool_name is None:
+                break
+
+            decision = {
+                "action": "tool",
+                "next_tool": tool_name,
+                "hypothesis": "Collect remaining diagnostic evidence.",
+            }
+
+            print("Fallback tool:", tool_name)
 
         used_tools.add(tool_name)
 

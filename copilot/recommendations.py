@@ -79,9 +79,9 @@ def recommendations_for(diagnosis, evidence):
     if "database" in suspects:
 
         actions["inspect_database"] = (
-            "Investigate the simulated database stage. "
-            "Collect actual query and connection-pool "
-            "telemetry when a real database is connected."
+            "Review database query duration, connection latency, "
+            "query cancellations and errors. Investigate "
+            "possible database-side bottlenecks."
         )
 
     if "external_provider" in suspects:
