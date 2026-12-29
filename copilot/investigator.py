@@ -1,11 +1,12 @@
-from .reporting import print_final_report
-from .analytics import summarize_evidence
-from dataclasses import asdict
-
+from .recommendations import recommendations_for
 from .model import ChatModel
 from .tools import TOOLS
 from .prompts import SYSTEM_PROMPT, FINAL_PROMPT
 from .schemas import Evidence
+from .analytics import summarize_evidence
+from .context import prepare_evidence
+from .diagnosis import derive_diagnosis
+from .reporting import print_final_report
 
 
 def investigate(question, verbose=False):
@@ -15,107 +16,119 @@ def investigate(question, verbose=False):
     evidence = []
     used_tools = set()
 
-    for step in range(5):
+    for step in range(4):
 
         available_tools = [
             name for name in TOOLS
             if name not in used_tools
         ]
 
+        if not available_tools:
+            break
+
         print(f"\n--- Investigation Step {step + 1} ---")
 
         try:
+
             decision = model.complete(
-	        system=SYSTEM_PROMPT if available_tools else FINAL_PROMPT,
+                system=SYSTEM_PROMPT,
                 payload={
                     "question": question,
-                    "evidence": [
-                            summarize_evidence(e) for e in evidence
-                    ],
-                    "available_tools": available_tools
+                    "available_tools": available_tools,
+                    "evidence": prepare_evidence(
+                        evidence, available_tools
+                    )
                 }
             )
+
         except Exception as e:
-            print("Model response failed.")
-            print("Error type:", type(e).__name__)
-            print("Error details:", str(e))
-            return evidence
+
+            print("Model error:", type(e).__name__)
+            break
 
         if not isinstance(decision, dict):
-            print("Invalid model response.")
-            return evidence
+            break
 
-        action = decision.get("action")
+        if decision.get("action") == "finish":
+            break
 
-        if action == "finish":
-
-            ids = decision.get("evidence_ids", [])
-
-            valid_ids = {
-                e.id for e in evidence
-                if e.status == "ok"
-            }
-
-            if (
-                not isinstance(ids, list)
-                or not ids
-                or not all(
-                    isinstance(i, str) and i in valid_ids
-                    for i in ids
-                )
-            ):
-                print("Insufficient supporting evidence.")
-                return evidence
-
-            print_final_report(evidence, decision)
-
-            return evidence
-
-        if action != "tool":
+        if decision.get("action") != "tool":
             print("Invalid action.")
-            return evidence
+            break
 
         tool_name = decision.get("next_tool")
-
-        if verbose:
-            print("Hypothesis:", decision.get("hypothesis"))
-        print("Selected tool:", tool_name)
 
         if (
             not isinstance(tool_name, str)
             or tool_name not in available_tools
         ):
             print("Invalid or repeated tool.")
-            return evidence
+            break
 
         used_tools.add(tool_name)
 
-        try:
-            result = TOOLS[tool_name]()
+        if verbose:
+            print("Hypothesis:", decision.get("hypothesis"))
 
-            if not isinstance(result, list):
+        print("Selected tool:", tool_name)
+
+        try:
+
+            rows = TOOLS[tool_name]()
+
+            if not isinstance(rows, list):
                 raise ValueError("Invalid telemetry")
 
-            status = "ok" if result else "empty"
+            status = "ok" if rows else "empty"
 
         except Exception:
-            result = []
+
+            rows = []
             status = "unavailable"
 
         item = Evidence(
             id=f"E{len(evidence) + 1}",
             tool=tool_name,
             status=status,
-            data=result
+            data=rows
         )
 
         evidence.append(item)
 
         print("Evidence collected:", item.id)
         print("Status:", status)
-        if verbose:
-            print("Telemetry:", result)
+
         if verbose:
             print("Summary:", summarize_evidence(item))
-    print("Investigation limit reached.")
+
+    summaries = [
+        summarize_evidence(item)
+        for item in evidence
+    ]
+
+    verified = derive_diagnosis(summaries)
+
+    print("\n--- Final Diagnosis ---")
+
+    try:
+
+        decision = model.complete(
+            system=FINAL_PROMPT,
+            payload={
+                "question": question,
+                "available_tools": [],
+                "evidence": prepare_evidence(evidence, []),
+                "verified_diagnosis": verified,
+                "allowed_next_steps": recommendations_for(verified, summaries)
+            }
+        )
+
+    except Exception as e:
+
+        print("Final model response failed:", type(e).__name__)
+
+        decision = {}
+
+    print_final_report(evidence, decision)
+
     return evidence

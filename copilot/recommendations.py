@@ -1,0 +1,103 @@
+def recommendations_for(diagnosis, evidence):
+
+    actions = {}
+
+    available = {
+        item["tool"]
+        for item in evidence
+        if item["status"] == "ok"
+    }
+
+    application = diagnosis["application_status"]
+    components = diagnosis["component_status"]
+    suspects = diagnosis["suspected_components"]
+
+    if application == "insufficient_data":
+
+        if "get_application_metrics" not in available:
+
+            actions["collect_app_metrics"] = (
+                "Obtain recent application metrics."
+            )
+
+        else:
+
+            actions["verify_app_baseline"] = (
+                "Verify that a valid healthy application baseline exists."
+            )
+
+    if components == "insufficient_data":
+
+        if "get_application_logs" not in available:
+
+            actions["collect_logs"] = (
+                "Obtain recent component timing logs."
+            )
+
+        else:
+
+            actions["verify_component_baseline"] = (
+                "Verify the component baseline and its validity."
+            )
+
+    if "application_processing" in suspects:
+
+        actions["inspect_application"] = (
+            "Investigate processing-stage delays "
+            "using more detailed application instrumentation."
+        )
+
+    if "database" in suspects:
+
+        actions["inspect_database"] = (
+            "Investigate the simulated database stage. "
+            "Collect actual query and connection-pool "
+            "telemetry when a real database is connected."
+        )
+
+    if "external_provider" in suspects:
+
+        actions["inspect_provider"] = (
+            "Investigate the simulated provider stage. "
+            "Collect actual dependency response-time "
+            "telemetry when available."
+        )
+
+    if (
+        application == "degradation_detected"
+        and components == "no_demo_threshold_violation"
+    ):
+
+        actions["investigate_other_delays"] = (
+            "Compare measurement windows and investigate "
+            "delays outside the instrumented stages."
+        )
+
+    if not actions:
+
+        actions["monitor"] = (
+            "Continue monitoring. No corrective action is "
+            "indicated by the available measurements."
+        )
+
+    return actions
+
+
+def select_recommendations(decision, allowed):
+
+    selected = decision.get("next_step_ids", [])
+
+    valid = (
+        isinstance(selected, list)
+        and 1 <= len(selected) <= 3
+        and all(
+            isinstance(i, str) and i in allowed
+            for i in selected
+        )
+        and len(set(selected)) == len(selected)
+    )
+
+    if valid:
+        return [allowed[i] for i in selected]
+
+    return list(allowed.values())[:3]

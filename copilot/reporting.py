@@ -1,3 +1,5 @@
+from .recommendations import recommendations_for, select_recommendations
+from .diagnosis import derive_diagnosis, validate_model_diagnosis
 from .analytics import summarize_evidence
 
 
@@ -108,32 +110,42 @@ def print_final_report(evidence, decision):
                     "| ratio:", data["ratio"], "x"
                 )
 
-    print("\n=== AI INTERPRETATION ===")
+    verified = derive_diagnosis([
+        summarize_evidence(item)
+        for item in evidence
+    ])
 
-    conclusion = decision.get("conclusion")
+    print("\n=== VERIFIED DIAGNOSIS ===")
 
-    if (
-        isinstance(conclusion, str)
-        and conclusion.strip()
-        and not any(c.isdigit() for c in conclusion)
-    ):
-        print(conclusion)
+    print("Application:", verified["application_status"])
+    print("Components:", verified["component_status"])
+    print("Suspected components:", verified["suspected_components"])
+    print("Root cause:", verified["root_cause_status"])
 
-    else:
-        print(
-            "Model interpretation did not meet "
-            "the qualitative reporting requirements."
-        )
+    if verified["limitations"]:
 
-    print("\n=== SUGGESTED NEXT STEPS ===")
+        print("Limitations:", verified["limitations"])
 
-    steps = decision.get("next_steps", [])
+    allowed = recommendations_for(
+        verified,
+        [summarize_evidence(item) for item in evidence]
+    )
 
-    if isinstance(steps, list):
+    print("\n=== AI RECOMMENDATIONS ===")
 
-        for step in steps[:3]:
+    valid = validate_model_diagnosis(decision, verified)
 
-            if isinstance(step, str):
-                print("-", step)
+    print(
+        "Structured AI diagnosis:",
+        "VALIDATED" if valid else "REJECTED"
+    )
 
-    print("\nEvidence:", decision.get("evidence_ids", []))
+    steps = select_recommendations(
+        decision if valid else {},
+        allowed
+    )
+
+    for step in steps:
+        print("-", step)
+
+    print("Evidence:", verified["evidence_ids"])
