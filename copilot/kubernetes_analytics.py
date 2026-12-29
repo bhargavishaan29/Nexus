@@ -65,6 +65,25 @@ def summarize_kubernetes(tool, data):
             "pods_sampled": len(data),
             "unready_pods": unready,
             "waiting_containers": waiting,
+            "termination_evidence": [
+                {
+                    "pod": pod["pod"],
+                    "container": c["name"],
+                    "restart_count": c.get("restart_count", 0),
+                    "terminated_reason": c.get("terminated_reason"),
+                    "last_termination_reason": c.get(
+                        "last_termination_reason"
+                    ),
+                    "exit_code": c.get("exit_code"),
+                    "last_exit_code": c.get("last_exit_code"),
+                }
+                for pod in data
+                for c in pod.get("containers", [])
+                if c.get("terminated_reason")
+                or c.get("last_termination_reason")
+                or c.get("exit_code") is not None
+                or c.get("last_exit_code") is not None
+            ],
             "total_restarts": sum(
                 p.get("restart_count", 0) for p in data
             ),

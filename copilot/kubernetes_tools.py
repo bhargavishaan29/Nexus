@@ -68,6 +68,12 @@ def get_kubernetes_pods():
                 "last_termination_reason": previous.get(
                     "terminated", {}
                 ).get("reason"),
+                "exit_code": state.get(
+                    "terminated", {}
+                ).get("exitCode"),
+                "last_exit_code": previous.get(
+                    "terminated", {}
+                ).get("exitCode"),
             })
 
         results.append({

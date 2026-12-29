@@ -45,6 +45,49 @@ def derive_kubernetes_diagnosis(evidence):
                 "mechanism": mechanism,
             })
 
+    for item in pods.get("termination_evidence", []):
+        if item["pod"] not in unready:
+            continue
+
+        reason = (
+            item.get("terminated_reason")
+            or item.get("last_termination_reason")
+        )
+
+        exit_code = item.get("exit_code")
+
+        if exit_code is None:
+            exit_code = item.get("last_exit_code")
+
+        already_identified = any(
+            m["pod"] == item["pod"]
+            and m["container"] == item["container"]
+            for m in mechanisms
+        )
+
+        if already_identified:
+            continue
+
+        if reason == "OOMKilled":
+            mechanism = "container_oom_termination_observed"
+
+        elif item.get("restart_count", 0) > 0 and (
+            reason == "Error"
+            or isinstance(exit_code, int) and exit_code != 0
+        ):
+            mechanism = "repeated_container_failure_observed"
+
+        else:
+            continue
+
+        mechanisms.append({
+            "pod": item["pod"],
+            "container": item["container"],
+            "reason": reason or "NonZeroExitCode",
+            "exit_code": exit_code,
+            "mechanism": mechanism,
+        })
+
     if shortfalls:
         workload_status = "availability_shortfall_observed"
 

@@ -10,7 +10,18 @@ from .diagnosis import derive_diagnosis
 from .reporting import print_final_report
 
 
-def investigate(question, verbose=False):
+def investigate(question, verbose=False, domain=None):
+
+    from .router import select_domain
+
+    selected_domain = select_domain(question, domain)
+
+    print("Investigation domain:", selected_domain)
+
+    if selected_domain == "kubernetes":
+        from .kubernetes_investigator import investigate_kubernetes
+        return investigate_kubernetes(question)
+
 
     model = ChatModel()
 
