@@ -87,7 +87,10 @@ diagnosis calculated by Python.
 Do not change its classifications.
 Do not invent additional degraded components.
 Insufficient data does not mean the application is healthy.
-All current component operations are simulated.
+Application processing and database stages remain simulated.
+The external provider may represent an actual HTTP request
+to an independent mock provider service.
+Respect the telemetry scope.
 The underlying root cause remains unknown.
 
 Return one JSON object containing these keys:
@@ -101,6 +104,14 @@ component_status: exactly match verified_diagnosis
 suspected_components: exactly match verified_diagnosis
 
 root_cause_status: exactly match verified_diagnosis
+
+dependency_status: exactly match verified_diagnosis
+
+immediate_cause: exactly match verified_diagnosis
+
+Distinguish the observed immediate failure cause from
+the unknown underlying root cause.
+
 
 evidence_ids: valid collected evidence identifiers
 

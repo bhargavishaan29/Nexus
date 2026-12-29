@@ -65,9 +65,25 @@ def qualitative_evidence(summaries):
                 "degraded_components", []
             )
 
-            entry["telemetry_kind"] = (
-                "Simulated component timings"
+            entry["telemetry_kind"] = summary.get(
+                "telemetry_kind",
+                "unknown"
             )
+
+            provider = summary.get("provider_analytics", {})
+
+            entry["provider_failure_observed"] = (
+                provider.get("linked_payment_failures", 0) > 0
+            )
+
+            entry["provider_error_types"] = [
+                name for name in (
+                    "http_errors",
+                    "timeouts",
+                    "connection_errors"
+                )
+                if provider.get(name, 0) > 0
+            ]
 
             entry["root_cause_status"] = "unknown"
 

@@ -76,6 +76,31 @@ def print_final_report(evidence, decision):
 
             print("\nComponent investigation:")
 
+            provider = summary.get("provider_analytics", {})
+
+            if provider:
+
+                print("\nHTTP provider:")
+
+                print("Observed requests:",
+                      provider["observed_requests"])
+
+                print("HTTP errors:",
+                      provider["http_errors"])
+
+                print("Timeouts:",
+                      provider["timeouts"])
+
+                print("Connection errors:",
+                      provider["connection_errors"])
+
+                print("Linked payment failures:",
+                      provider.get("linked_payment_failures", 0))
+
+                print("Average HTTP duration:",
+                      provider["average_http_duration_ms"], "ms")
+
+
             comparison = summary.get(
                 "component_baseline_comparison", {}
             )
@@ -87,7 +112,7 @@ def print_final_report(evidence, decision):
             if degraded:
 
                 print(
-                    "Degraded simulated components:",
+                    "Degraded components:",
                     ", ".join(degraded)
                 )
 
@@ -121,6 +146,10 @@ def print_final_report(evidence, decision):
     print("Components:", verified["component_status"])
     print("Suspected components:", verified["suspected_components"])
     print("Root cause:", verified["root_cause_status"])
+
+    print("Dependency:", verified["dependency_status"])
+    print("Immediate cause:", verified["immediate_cause"])
+
 
     if verified["limitations"]:
 

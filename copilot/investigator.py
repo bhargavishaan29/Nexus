@@ -1,3 +1,4 @@
+from .policy import required_followup
 from .recommendations import recommendations_for
 from .model import ChatModel
 from .tools import TOOLS
@@ -28,35 +29,58 @@ def investigate(question, verbose=False):
 
         print(f"\n--- Investigation Step {step + 1} ---")
 
-        try:
+        verified = derive_diagnosis([
+            summarize_evidence(item)
+            for item in evidence
+        ])
 
-            decision = model.complete(
-                system=SYSTEM_PROMPT,
-                payload={
-                    "question": question,
-                    "available_tools": available_tools,
-                    "evidence": prepare_evidence(
-                        evidence, available_tools
-                    )
-                }
-            )
+        followup = required_followup(
+            verified,
+            available_tools
+        )
 
-        except Exception as e:
+        if followup is not None:
 
-            print("Model error:", type(e).__name__)
-            break
+            tool_name = followup
 
-        if not isinstance(decision, dict):
-            break
+            decision = {
+                "action": "tool",
+                "hypothesis": "Policy-required evidence collection"
+            }
 
-        if decision.get("action") == "finish":
-            break
+            print("Policy-required follow-up:", tool_name)
 
-        if decision.get("action") != "tool":
-            print("Invalid action.")
-            break
+        else:
 
-        tool_name = decision.get("next_tool")
+            try:
+
+                decision = model.complete(
+                    system=SYSTEM_PROMPT,
+                    payload={
+                        "question": question,
+                        "available_tools": available_tools,
+                        "evidence": prepare_evidence(
+                            evidence, available_tools
+                        )
+                    }
+                )
+
+            except Exception as e:
+
+                print("Model error:", type(e).__name__)
+                break
+
+            if not isinstance(decision, dict):
+                break
+
+            if decision.get("action") == "finish":
+                break
+
+            if decision.get("action") != "tool":
+                print("Invalid action.")
+                break
+
+            tool_name = decision.get("next_tool")
 
         if (
             not isinstance(tool_name, str)

@@ -12,6 +12,13 @@ def recommendations_for(diagnosis, evidence):
     components = diagnosis["component_status"]
     suspects = diagnosis["suspected_components"]
 
+    if diagnosis.get("dependency_status") == "provider_failure_observed":
+
+        actions["inspect_provider_errors"] = (
+            "Investigate the observed provider HTTP, timeout "
+            "or connection errors using provider-side telemetry."
+        )
+
     if application == "insufficient_data":
 
         if "get_application_metrics" not in available:

@@ -12,6 +12,8 @@ def derive_diagnosis(evidence):
         "component_status": "insufficient_data",
         "suspected_components": [],
         "root_cause_status": "unknown",
+        "dependency_status": "insufficient_data",
+        "immediate_cause": "unknown",
         "evidence_ids": [],
         "limitations": []
     }
@@ -48,6 +50,25 @@ def derive_diagnosis(evidence):
                 diagnosis["application_status"] = classification
 
         elif item["tool"] == "get_application_logs":
+
+            provider = summary.get("provider_analytics", {})
+
+            if provider.get("linked_payment_failures", 0) > 0:
+
+                diagnosis["dependency_status"] = (
+                    "provider_failure_observed"
+                )
+
+                diagnosis["immediate_cause"] = (
+                    "provider_request_failed"
+                )
+
+            elif provider.get("observed_requests", 0) > 0:
+
+                diagnosis["dependency_status"] = (
+                    "no_linked_provider_failure_observed"
+                )
+
 
             comparison = summary.get(
                 "component_baseline_comparison", {}
@@ -102,7 +123,9 @@ def validate_model_diagnosis(decision, verified):
     fields = [
         "application_status",
         "component_status",
-        "root_cause_status"
+        "root_cause_status",
+        "dependency_status",
+        "immediate_cause"
     ]
 
     for field in fields:

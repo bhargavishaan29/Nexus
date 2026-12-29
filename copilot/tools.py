@@ -64,7 +64,7 @@ def get_application_logs():
             duration = float(row["duration_ms"])
             timestamp = datetime.fromisoformat(row["time"])
 
-            if status not in (200, 500):
+            if status not in (200, 500, 502):
                 continue
 
             if not math.isfinite(duration) or duration < 0:
@@ -94,6 +94,28 @@ def get_application_logs():
 
             logs.append({
                 "stage_timings_ms": stages,
+                "telemetry_kind": (
+                    "mixed_real_http_and_simulated_stages"
+                    if row.get("telemetry_kind")
+                    == "mixed_real_http_and_simulated_stages"
+                    else "simulated_stage_timings"
+                ),
+                "provider_status_code": (
+                    row.get("provider_status_code")
+                    if isinstance(
+                        row.get("provider_status_code"), int
+                    ) and 100 <= row["provider_status_code"] <= 599
+                    else None
+                ),
+                "provider_error": (
+                    row.get("provider_error")
+                    if row.get("provider_error") in (
+                        "http_error",
+                        "timeout",
+                        "connection_error"
+                    )
+                    else None
+                ),
                 "time": timestamp.isoformat(),
                 "service": "payment",
                 "operation": "payment_processing",

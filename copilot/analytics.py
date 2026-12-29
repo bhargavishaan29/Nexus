@@ -82,13 +82,24 @@ def summarize_application_logs(rows):
     if not rows:
         return {"message": "No logs available"}
 
+    kind = rows[-1].get(
+        "telemetry_kind",
+        "simulated_stage_timings"
+    )
+
+    rows = [
+        row for row in rows
+        if row.get("telemetry_kind", "simulated_stage_timings")
+        == kind
+    ]
+
     durations = [
         row["duration_ms"] for row in rows
     ]
 
     failures = [
         row for row in rows
-        if row["status_code"] == 500
+        if row["status_code"] >= 400
     ]
 
     summary = {
@@ -134,12 +145,57 @@ def summarize_application_logs(rows):
         summary["stage_timing_samples"] = len(stage_rows)
         summary["average_stage_duration_ms"] = averages
         summary["dominant_stage"] = dominant
-        summary["telemetry_kind"] = "simulated_stage_timings"
+        summary["telemetry_kind"] = kind
 
         if total_stage_time > 0:
             summary["dominant_stage_share_percent"] = round(
                 averages[dominant] / total_stage_time * 100,
                 2
             )
+
+    summary["telemetry_kind"] = kind
+
+    if kind == "mixed_real_http_and_simulated_stages":
+
+        provider_errors = [
+            row for row in rows
+            if row.get("provider_error")
+        ]
+
+        summary["provider_analytics"] = {
+            "observed_requests": len(rows),
+
+            "successful_responses": sum(
+                row.get("provider_status_code") == 200
+                for row in rows
+            ),
+
+            "total_errors": len(provider_errors),
+
+            "linked_payment_failures": sum(
+                row["status_code"] == 502
+                and bool(row.get("provider_error"))
+                for row in rows
+            ),
+
+            "http_errors": sum(
+                row.get("provider_error") == "http_error"
+                for row in rows
+            ),
+
+            "timeouts": sum(
+                row.get("provider_error") == "timeout"
+                for row in rows
+            ),
+
+            "connection_errors": sum(
+                row.get("provider_error") == "connection_error"
+                for row in rows
+            ),
+
+            "average_http_duration_ms": summary.get(
+                "average_stage_duration_ms", {}
+            ).get("external_provider")
+        }
 
     return summary

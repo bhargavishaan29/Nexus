@@ -1,3 +1,5 @@
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 import json
 import os
 import random
@@ -46,19 +48,59 @@ def pay():
     if affected_stage:
         stages[affected_stage] += random.uniform(0.8, 1.5)
 
+    provider_url = os.getenv("PROVIDER_URL")
+
+    provider_status = None
+    provider_error = None
+
     stage_timings = {}
 
     for name, delay in stages.items():
 
         stage_start = time.perf_counter()
 
-        time.sleep(delay)
+        if name == "external_provider" and provider_url:
+
+            request = Request(
+                provider_url + "/authorize",
+                method="POST"
+            )
+
+            try:
+
+                with urlopen(request, timeout=3) as response:
+
+                    provider_status = response.status
+                    response.read(1024)
+
+            except HTTPError as e:
+
+                provider_status = e.code
+                provider_error = "http_error"
+
+            except TimeoutError:
+
+                provider_error = "timeout"
+
+            except URLError:
+
+                provider_error = "connection_error"
+
+        else:
+
+            time.sleep(delay)
 
         stage_timings[name] = round(
             (time.perf_counter() - stage_start) * 1000, 2
         )
 
     failed = random.random() < fail_chance
+
+    status_code = (
+        502 if provider_error
+        else 500 if failed
+        else 200
+    )
 
     elapsed_ms = round(
         (time.perf_counter() - start_time) * 1000, 2
@@ -68,10 +110,16 @@ def pay():
         "time": datetime.now(timezone.utc).isoformat(),
         "service": "payment",
         "operation": "payment_processing",
-        "telemetry_kind": "simulated_stage_timings",
+        "telemetry_kind": (
+            "mixed_real_http_and_simulated_stages"
+            if provider_url
+            else "simulated_stage_timings"
+        ),
         "duration_ms": elapsed_ms,
-        "status_code": 500 if failed else 200,
-        "stage_timings_ms": stage_timings
+        "status_code": status_code,
+        "stage_timings_ms": stage_timings,
+        "provider_status_code": provider_status,
+        "provider_error": provider_error
     }
 
     log_path = os.getenv(
@@ -84,6 +132,9 @@ def pay():
             log.write(json.dumps(log_entry) + chr(10))
     except OSError:
         print("Unable to write payment log")
+
+    if provider_error:
+        raise HTTPException(502, "Provider request failed")
 
     if failed:
         raise HTTPException(500, "payment failed")

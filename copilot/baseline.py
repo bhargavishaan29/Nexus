@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 
 BASELINE_FILE = (
-    Path.home() / ".local/state/nexus/payment-baseline.json"
+    Path.home() / ".local/state/nexus/payment-http-baseline.json"
 )
 
 
@@ -90,7 +90,7 @@ if __name__ == "__main__":
     print(capture_baseline())
 COMPONENT_BASELINE_FILE = (
     Path.home()
-    / ".local/state/nexus/component-baseline.json"
+    / ".local/state/nexus/component-http-baseline.json"
 )
 
 
