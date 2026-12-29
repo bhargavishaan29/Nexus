@@ -52,3 +52,12 @@ def add_app_metric(r: AppReading):
         conn.execute("INSERT INTO app_metrics VALUES (%s, %s, %s, %s)",
                      (r.time, r.requests, r.failures, r.avg_seconds))
     return {"ok": True}
+@app.get("/app-metrics")
+def get_app_metrics():
+    with psycopg.connect(DB, row_factory=dict_row) as conn:
+        return conn.execute("""
+            SELECT time, requests, failures, avg_seconds
+            FROM app_metrics
+            ORDER BY time DESC
+            LIMIT 10
+        """).fetchall()
